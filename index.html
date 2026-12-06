@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Riyu Exambro</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+body{background:#fff;color:#1f2937;display:flex;flex-direction:column;min-height:100vh}
+header{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;background:#fff}
+.brand-title{font-size:20px;font-weight:600;color:#111827;letter-spacing:-.3px}
+.header-icons{display:flex;align-items:center;gap:18px}
+.icon-btn{background:none;border:0;display:flex;align-items:center;justify-content:center;padding:4px;border-radius:50%}
+main{flex:1;display:flex;flex-direction:column;justify-content:center;padding:0 24px 60px;max-width:480px;width:100%;margin:0 auto}
+.input-group{display:flex;align-items:center;width:100%;height:54px;border:1.5px solid #6b7280;border-radius:8px;padding:0 12px 0 16px;margin-bottom:16px}
+.input-group:focus-within{border-color:#1976d2;border-width:2px}
+.input-group input{flex:1;min-width:0;border:0;outline:0;font-size:16px;color:#111827;background:transparent}
+.input-group input::placeholder{color:#6b7280}
+.camera-trigger{background:none;border:0;padding:6px;color:#374151}
+.btn-primary{width:100%;height:50px;background:#1976d2;color:#fff;border:0;border-radius:6px;font-size:15px;font-weight:600;letter-spacing:.5px;display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:14px;box-shadow:0 2px 4px #1976d240}
+.modal-overlay{display:none;position:fixed;inset:0;background:#000d;z-index:100;flex-direction:column;align-items:center;justify-content:center;padding:20px}
+.modal-overlay.active{display:flex}
+.camera-card{background:#111827;color:#fff;width:100%;max-width:380px;border-radius:16px;overflow:hidden;text-align:center}
+.camera-header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:#1f2937}
+.camera-header span{font-weight:600;font-size:15px}
+.close-btn{background:none;border:0;color:#9ca3af;font-size:26px}
+.video-wrapper{position:relative;width:100%;aspect-ratio:1;background:#000;display:flex;align-items:center;justify-content:center;overflow:hidden}
+video{width:100%;height:100%;object-fit:cover}
+.scan-frame{position:absolute;width:210px;height:210px;border:2px solid #3b82f6;border-radius:16px;box-shadow:0 0 0 9999px #00073;pointer-events:none}
+.camera-footer{padding:16px;font-size:13px;color:#d1d5db;display:flex;flex-direction:column;gap:12px;align-items:center}
+.btn-native-cam{background:#2563eb;color:#fff;border:0;padding:10px 16px;border-radius:6px;font-weight:600;font-size:13px}
+.status-msg{padding:12px;color:#fca5a5;line-height:1.5}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1f2937;color:#fff;padding:10px 18px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .3s;z-index:200;white-space:nowrap;max-width:90%;overflow:hidden;text-overflow:ellipsis}
+.toast.show{opacity:1}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand-title">Riyu Exambro</div>
+  <div class="header-icons">
+    <button class="icon-btn" onclick="showToast('Mode Ujian Aktif')" title="Mode Ujian">🎓</button>
+    <button class="icon-btn" onclick="openCameraModal()" title="Scan QR">▦</button>
+    <button class="icon-btn" onclick="showToast('Belum ada riwayat URL')" title="Riwayat">◷</button>
+    <button class="icon-btn" onclick="showToast('Riyu Exambro v1.0')" title="Informasi">ⓘ</button>
+  </div>
+</header>
+<main>
+  <div class="input-group">
+    <input type="url" id="urlInput" placeholder="Masukkan URL" autocomplete="off">
+    <button class="camera-trigger" onclick="openCameraModal()" title="Pindai QR">📷</button>
+  </div>
+  <button class="btn-primary" onclick="accessUrl()">AKSES URL</button>
+  <button class="btn-primary" onclick="joinCode()">▣ &nbsp; KODE BERGABUNG</button>
+</main>
+<div class="modal-overlay" id="cameraModal">
+  <div class="camera-card">
+    <div class="camera-header"><span>Pindai QR Code Ujian</span><button class="close-btn" onclick="closeCameraModal()">×</button></div>
+    <div class="video-wrapper">
+      <video id="cameraPreview" autoplay playsinline muted></video>
+      <canvas id="scanCanvas" style="display:none"></canvas>
+      <div class="scan-frame"></div>
+    </div>
+    <div class="camera-footer" id="cameraFooter">
+      <span id="footerText">Tekan tombol kamera untuk meminta izin kamera.</span>
+      <label class="btn-native-cam">📷 Pilih Foto QR
+        <input type="file" accept="image/*" capture="environment" id="nativeCameraInput" style="display:none" onchange="handleFileQR(event)">
+      </label>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+let currentStream=null, scanningInterval=null, toastTimer=null;
+function showToast(message){
+ const t=document.getElementById('toast');t.textContent=message;t.classList.add('show');
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2500);
+}
+function accessUrl(){
+ const input=document.getElementById('urlInput').value.trim();
+ if(!input){showToast('Silakan masukkan URL terlebih dahulu');return;}
+ let target=input;if(!/^https?:\/\//i.test(target))target='https://'+target;
+ try{const u=new URL(target);if(!['http:','https:'].includes(u.protocol))throw new Error();}
+ catch(e){showToast('Format URL tidak valid');return;}
+ window.location.href=target;
+}
+function joinCode(){
+ const code=prompt('Masukkan Kode Bergabung Ujian:');
+ if(code&&code.trim())showToast('Kode bergabung: '+code.trim());
+}
+async function openCameraModal(){
+ const modal=document.getElementById('cameraModal'), footer=document.getElementById('footerText');
+ modal.classList.add('active');footer.textContent='Meminta izin kamera Android...';
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+  footer.textContent='Kamera tidak tersedia. Pastikan aplikasi memberi izin kamera dan halaman berjalan melalui koneksi aman.';
+  return;
+ }
+ try{
+  if(currentStream)currentStream.getTracks().forEach(t=>t.stop());
+  currentStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+  const video=document.getElementById('cameraPreview');video.srcObject=currentStream;await video.play();
+  footer.textContent='Kamera aktif. Arahkan ke QR Code.';
+  startQrScanning();
+ }catch(err){
+  footer.textContent=err.name==='NotAllowedError'
+   ?'Izin kamera ditolak. Izinkan kamera melalui pengaturan aplikasi Android.'
+   :'Kamera gagal dibuka: '+err.message;
+ }
+}
+function startQrScanning(){
+ const video=document.getElementById('cameraPreview'),canvas=document.getElementById('scanCanvas'),ctx=canvas.getContext('2d');
+ if(scanningInterval)clearInterval(scanningInterval);
+ scanningInterval=setInterval(()=>{
+  if(video.readyState>=video.HAVE_ENOUGH_DATA&&video.videoWidth){
+   canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+   ctx.drawImage(video,0,0,canvas.width,canvas.height);
+   const data=ctx.getImageData(0,0,canvas.width,canvas.height);
+   if(typeof jsQR==='function'){
+    const code=jsQR(data.data,data.width,data.height,{inversionAttempts:'dontInvert'});
+    if(code){document.getElementById('urlInput').value=code.data;showToast('QR Code berhasil dipindai');closeCameraModal();}
+   }
+  }
+ },350);
+}
+function handleFileQR(event){
+ const file=event.target.files&&event.target.files[0];if(!file)return;
+ const reader=new FileReader();
+ reader.onload=e=>{
+  const img=new Image();
+  img.onload=()=>{
+   const c=document.createElement('canvas'),ctx=c.getContext('2d');c.width=img.width;c.height=img.height;ctx.drawImage(img,0,0);
+   const d=ctx.getImageData(0,0,c.width,c.height),code=typeof jsQR==='function'?jsQR(d.data,d.width,d.height):null;
+   if(code){document.getElementById('urlInput').value=code.data;showToast('QR Code berhasil dibaca');closeCameraModal();}
+   else showToast('QR Code tidak ditemukan pada foto.');
+  };img.src=e.target.result;
+ };reader.readAsDataURL(file);event.target.value='';
+}
+function closeCameraModal(){
+ document.getElementById('cameraModal').classList.remove('active');
+ if(scanningInterval){clearInterval(scanningInterval);scanningInterval=null;}
+ if(currentStream){currentStream.getTracks().forEach(t=>t.stop());currentStream=null;}
+ document.getElementById('cameraPreview').srcObject=null;
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&currentStream)closeCameraModal();});
+</script>
+</body></html>
